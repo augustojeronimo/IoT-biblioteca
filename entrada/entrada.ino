@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <PubSubClient.h>
+#include <string>
 
 #include "esp_wifi.h"
 #include "esp_eap_client.h"
@@ -48,11 +49,9 @@ long medirDistancia(int trigPin, int echoPin) {
 }
 
 void connectWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
 
-  if (WiFi.status() == WL_CONNECTED)
-    return;
-
-  Serial.println("Conectando ao eduroam...");
+  Serial.println("Conectando a" + String(WIFI_SSID) + "...");
 
   WiFi.disconnect(true, true);
   delay(1000);
@@ -64,18 +63,9 @@ void connectWiFi() {
   strcpy((char*)wifi_config.sta.ssid, WIFI_SSID);
 
   esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
-
-  esp_eap_client_set_identity(
-      (const uint8_t *)EAP_IDENTITY,
-      strlen(EAP_IDENTITY));
-
-  esp_eap_client_set_username(
-      (const uint8_t *)EAP_USERNAME,
-      strlen(EAP_USERNAME));
-
-  esp_eap_client_set_password(
-      (const uint8_t *)EAP_PASSWORD,
-      strlen(EAP_PASSWORD));
+  esp_eap_client_set_identity((const uint8_t*) EAP_IDENTITY, strlen(EAP_IDENTITY));
+  esp_eap_client_set_username((const uint8_t*) EAP_USERNAME, strlen(EAP_USERNAME));
+  esp_eap_client_set_password((const uint8_t*) EAP_PASSWORD, strlen(EAP_PASSWORD));
 
   esp_wifi_sta_enterprise_enable();
 
@@ -85,23 +75,19 @@ void connectWiFi() {
 
   unsigned long startMillis = millis();
 
-  while (WiFi.status() != WL_CONNECTED &&
-         millis() - startMillis < WIFI_TIMEOUT) {
-
+  while ((WiFi.status() != WL_CONNECTED) && (millis() - startMillis < WIFI_TIMEOUT)) {
     Serial.print(".");
     delay(500);
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-
     Serial.println();
     Serial.println("WiFi conectado!");
 
     Serial.print("IP: ");
     Serial.println(WiFi.localIP());
-
-  } else {
-
+  }
+  else {
     Serial.println();
     Serial.println("Falha ao conectar no eduroam");
   }
@@ -113,7 +99,8 @@ void connectMQTT() {
   Serial.print("Conectando ao broker MQTT...");
   if (mqtt_client.connect(MQTT_CLIENT_ENTRADA, MQTT_USERNAME, MQTT_PASSWORD)) {
     Serial.println("Conectado!");
-  } else {
+  }
+  else {
     Serial.println("Falha na conexão ao broker: Estado=" + String(mqtt_client.state()));
   }
 }
@@ -163,7 +150,8 @@ void loop() {
     if (mqtt_client.publish(MQTT_TOPIC_ENTRADA, payload.c_str())) {
       Serial.println("Valor enviado para Adafruit!");
       contadorEntradas = 0;
-    } else {
+    }
+    else {
       Serial.println("Falha ao enviar.");
     }
     

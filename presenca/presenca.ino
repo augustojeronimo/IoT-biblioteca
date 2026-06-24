@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <PubSubClient.h>
+#include <string>
 
 #include "esp_wifi.h"
 #include "esp_eap_client.h"
@@ -18,15 +19,12 @@ const int pir_pin = 18;
 const int led_pin = 2;
 
 unsigned long lastMQTTReconnect = 0;
-unsigned long lastPublish = 0;
 
 
 void connectWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
 
-  if (WiFi.status() == WL_CONNECTED)
-    return;
-
-  Serial.println("Conectando ao eduroam...");
+  Serial.println("Conectando a " + String(WIFI_SSID) + "...");
 
   WiFi.disconnect(true, true);
   delay(1000);
@@ -38,18 +36,9 @@ void connectWiFi() {
   strcpy((char*)wifi_config.sta.ssid, WIFI_SSID);
 
   esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
-
-  esp_eap_client_set_identity(
-      (const uint8_t *)EAP_IDENTITY,
-      strlen(EAP_IDENTITY));
-
-  esp_eap_client_set_username(
-      (const uint8_t *)EAP_USERNAME,
-      strlen(EAP_USERNAME));
-
-  esp_eap_client_set_password(
-      (const uint8_t *)EAP_PASSWORD,
-      strlen(EAP_PASSWORD));
+  esp_eap_client_set_identity((const uint8_t*) EAP_IDENTITY, strlen(EAP_IDENTITY));
+  esp_eap_client_set_username((const uint8_t*) EAP_USERNAME, strlen(EAP_USERNAME));
+  esp_eap_client_set_password((const uint8_t*) EAP_PASSWORD, strlen(EAP_PASSWORD));
 
   esp_wifi_sta_enterprise_enable();
 
@@ -59,30 +48,26 @@ void connectWiFi() {
 
   unsigned long startMillis = millis();
 
-  while (WiFi.status() != WL_CONNECTED &&
-         millis() - startMillis < WIFI_TIMEOUT) {
-
+  while ((WiFi.status() != WL_CONNECTED) && (millis() - startMillis < WIFI_TIMEOUT)) {
     Serial.print(".");
     delay(500);
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-
     Serial.println();
     Serial.println("WiFi conectado!");
 
     Serial.print("IP: ");
     Serial.println(WiFi.localIP());
-
-  } else {
-
+  }
+  else {
     Serial.println();
     Serial.println("Falha ao conectar no eduroam");
   }
 }
 
 void connectMQTT() {
-  if (mqtt_client.connected()) return;  // Já conectado
+  if (mqtt_client.connected()) return;
  
   Serial.print("Conectando ao broker MQTT...");
   if (mqtt_client.connect(MQTT_CLIENT_PRESENCA, MQTT_USERNAME, MQTT_PASSWORD)) {
@@ -94,31 +79,24 @@ void connectMQTT() {
 
 
 void setup() {
-  // put your setup code here, to run once:
   Serial.begin(115200);
-
 
   pinMode(pir_pin, INPUT);
   pinMode(led_pin, OUTPUT);
 
-
   connectWiFi();
   mqtt_client.setServer(MQTT_BROKER, MQTT_PORT);
-
 
   delay(2000);
 }
 
 
 void loop() {
-  // put your main code here, to run repeatedly:
   if (WiFi.status() != WL_CONNECTED) {
     connectWiFi();
-    delay(500);  // Pequeno atraso para estabilizar
+    delay(500); // Pequeno atraso para estabilizar
   }
 
-
-  // Tentar reconectar MQTT se desconectado (com intervalo mínimo)
   if (!mqtt_client.connected()) {
     unsigned long currentTime = millis();
     if (currentTime - lastMQTTReconnect > MQTT_TIMEOUT) {
@@ -126,19 +104,25 @@ void loop() {
       connectMQTT();
     }
   }
+  
 
-
-  // Mantém a conexão MQTT (obrigatório)
-  mqtt_client.loop();
-
-
-  int state = digitalRead(pir_pin); // read current state
-  // Serial.println(newState);
-  digitalWrite(led_pin, state);
+  // checa se há atividade a cada 1 segundo por 5 segundos, depois envia ao broker
+  bool detected = false;
+  
+  for (int i = 0; i < 5; i++) {
+    int state = digitalRead(pir_pin);
+    digitalWrite(led_pin, state);
+    
+    if (state == HIGH) detected = true;
+    
+    mqtt_client.loop(); // Mantém a conexão MQTT
+    delay(1000);
+  }
+  
+  int value = detected ? 1 : 0;
  
   if(mqtt_client.connected()){
-    mqtt_client.publish(MQTT_TOPIC_PRESENCA, String(state).c_str());
+    mqtt_client.publish(MQTT_TOPIC_PRESENCA, String(value).c_str());
+    mqtt_client.loop(); // Mantém a conexão MQTT
   }
-   
-  delay(5000);
 }
