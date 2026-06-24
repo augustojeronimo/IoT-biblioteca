@@ -1,0 +1,8 @@
+# Env files
+credenciais.h
+
+# Editor files
+.vscode/
+
+# Local helpers
+utils/
