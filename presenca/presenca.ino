@@ -116,13 +116,17 @@ void loop() {
     if (state == HIGH) detected = true;
     
     mqtt_client.loop(); // Mantém a conexão MQTT
+
+    Serial.println("Detectou...");
+
     delay(1000);
   }
   
   int value = detected ? 1 : 0;
  
-  if(mqtt_client.connected()){
+  if(mqtt_client.connected()) {
     mqtt_client.publish(MQTT_TOPIC_PRESENCA, String(value).c_str());
     mqtt_client.loop(); // Mantém a conexão MQTT
+    Serial.println("Enviou...");
   }
 }

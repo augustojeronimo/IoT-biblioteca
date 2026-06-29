@@ -22,12 +22,12 @@ const int TRIG_D = 2;
 const int ECHO_D = 15;
 
 // Parâmetros de calibração (em centímetros)
-const int LARGURA_PORTA = 100;
+const int DISTANCIA_LIMITE = 15;
 const int LIMIAR_DETECCAO = 70;
 
 // Variáveis de controle de estado
-bool sensorA_ativado = false;
-bool sensorB_ativado = false;
+bool sensorF_ativado = false;
+bool sensorD_ativado = false;
 unsigned long tempoA = 0;
 
 int contadorEntradas = 0;
@@ -44,7 +44,7 @@ long medirDistancia(int trigPin, int echoPin) {
   long distancia = duracao * 0.034 / 2;         // Cálculo baseado na velocidade do som
   
   // Se retornar 0, significa que estourou o timeout (objeto muito longe ou erro)
-  if (distancia == 0) return LARGURA_PORTA + 10; 
+  if (distancia == 0) return 300; 
   return distancia;
 }
 
@@ -124,21 +124,23 @@ void loop() {
   delay(10); // Pequeno intervalo para evitar interferência entre os sensores
   long distD = medirDistancia(TRIG_D, ECHO_D);
 
-  Serial.printf("dentro: %d\nfora: %d", distD, distF);
+  // Serial.printf("dentro: %d\nfora: %d", distD, distF);
 
   // Verifica se alguém acionou o Sensor A (Externo)
-  if (distF < LIMIAR_DETECCAO && !sensorA_ativado && !sensorB_ativado) {
-    sensorA_ativado = true;
+  if (distF < LIMIAR_DETECCAO && !sensorF_ativado && !sensorD_ativado) {
+    sensorF_ativado = true;
     tempoA = millis(); // Registra o momento em que entrou na área do sensor A
+    Serial.println("Sensor externo ativado");
   }
 
   // Se o Sensor A foi acionado primeiro e agora o Sensor B (Interno) foi acionado
-  if (sensorA_ativado && (distD < LIMIAR_DETECCAO) && !sensorB_ativado) {
-    sensorB_ativado = true;
+  if (sensorF_ativado && (distD > DISTANCIA_LIMITE) && !sensorD_ativado) {
+    sensorD_ativado = true;
+    Serial.println("Porta aberta após sensor A detectar");
   }
 
   // Se ambos foram acionados e as leituras voltaram ao normal (a pessoa passou)
-  if (sensorA_ativado && sensorB_ativado && distF > LIMIAR_DETECCAO && distD > LIMIAR_DETECCAO) {
+  if (sensorF_ativado && sensorD_ativado && distD <= DISTANCIA_LIMITE) {
     contadorEntradas++;
 
     Serial.print("Usuário detectado!");
@@ -156,23 +158,24 @@ void loop() {
     }
     
     // Reseta os estados para a próxima leitura
-    sensorA_ativado = false;
-    sensorB_ativado = false;
+    sensorF_ativado = false;
+    sensorD_ativado = false;
 
     delay(800); // Debounce de segurança para a pessoa terminar de passar
   }
 
   // Timeout: Se o Sensor A foi acionado mas a pessoa desistiu e não passou pelo B
-  if (sensorA_ativado && !sensorB_ativado && (millis() - tempoA > 3000)) {
-    sensorA_ativado = false;
+  if (sensorF_ativado && !sensorD_ativado && (millis() - tempoA > 3000)) {
+    sensorF_ativado = false;
     Serial.println("Detecção cancelada por timeout (desistência).");
   }
   
   // Lógica para ignorar saídas: Se B ativar antes de A, limpa o estado quando liberado
-  if (distD < LIMIAR_DETECCAO && !sensorA_ativado) {
-    while(medirDistancia(TRIG_D, ECHO_D) < LIMIAR_DETECCAO) {
+  if (distD > DISTANCIA_LIMITE) {
+    do {
       delay(50); // Aguarda a pessoa que está saindo liberar a passagem
-    }
+    } while (medirDistancia(TRIG_D, ECHO_D) > DISTANCIA_LIMITE);
+
     delay(2000);
   }
 
